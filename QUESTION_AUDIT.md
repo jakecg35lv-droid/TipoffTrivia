@@ -1,6 +1,6 @@
 # Tipoff Trivia — question audit
 
-Audited 357 prompts against QUESTION_RULES.md.
+Audited 362 prompts against QUESTION_RULES.md.
 
 **Approved: 96** (easy 41 · medium 48 · hard 7) · **Flagged: 261**
 
@@ -372,3 +372,8 @@ Target for a clean 30-day Daily: 90 easy · 90 medium · 30 hard approved.
 | goldeneagles | medium | 4 | under 10 answers (4); non-basketball criterion | Name a Division I school nicknamed the Golden Eagles |
 | rednick | medium | 7 | under 10 answers (7); non-basketball criterion | Name a Division I school with 'Red' in its nickname |
 | mississippi | hard | 6 | under 10 answers (6); non-basketball criterion | Name a Division I basketball school in Mississippi |
+
+## Dec 1, 2026 — Daily revamp
+- From 2026-12-02 the College Daily uses approved (ok:true) prompts only; when the 30-day gap can't be met it repeats the least-recently-used approved prompt. Flagged prompts stay in Unlimited/packs.
+- Batch 8 (stat): scorelead (easy), reblead, astlead, blklead, pts3000 (medium). Sources: Wikipedia NCAA D-I season-leader and 3,000-point lists, complete through 2025–26.
+- Sim (Dec 2 + 30 days): 7/day every day, 0 unapproved, 0 hard, coach max 1/day, stat 10% of slots. Nov 30 and Dec 1 sets unchanged.

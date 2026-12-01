@@ -1324,7 +1324,11 @@ function dailySetFor(dateStr){
   if (cache[dateStr]) return cache[dateStr];
   const end=new Date(dateStr+"T00:00:00"), last={}; let set=null, day=0;
   for (let d=new Date(SP().epoch+"T00:00:00"); d<=end; d.setDate(d.getDate()+1), day++){
-    const ds=fmtDay(d), r=rngDay(ds), order=shuffle(PROMPTS.filter(p=>!p.added || p.added<=ds),r), taken=new Set(), halves=new Set();
+    const ds=fmtDay(d), r=rngDay(ds);
+    // From Dec 2 the College Daily only uses approved (ok) prompts; flagged ones stay in Unlimited.
+    const okOnly = activeSport==="cbb" && ds >= "2026-12-02";
+    const pool = PROMPTS.filter(p=>(!p.added || p.added<=ds) && (!okOnly || p.ok));
+    const order=shuffle(pool,r), taken=new Set(), halves=new Set();
     const fresh = p => last[grp(p)]===undefined || day-last[grp(p)] >= DAILY_GAP;
     const cats={};
     // Variety: max 2 prompts per category, and at most 1 coach prompt per day (the Daily leans on players).
@@ -1348,7 +1352,7 @@ function dailySetFor(dateStr){
     if (short>0 && !strict) short = fill(p=>p.ok && fresh(p), null, short);
     if (short>0 && !strict) short = fill(p=>fresh(p), null, short);
     if (short>0){
-      const lru = PROMPTS.filter(p=>(!p.added || p.added<=ds) && can(p)).sort((a,b)=>(inMix(a)?0:1)-(inMix(b)?0:1) || (last[grp(a)]??-1e9)-(last[grp(b)]??-1e9));
+      const lru = pool.filter(p=>can(p)).sort((a,b)=>(inMix(a)?0:1)-(inMix(b)?0:1) || (last[grp(a)]??-1e9)-(last[grp(b)]??-1e9));
       for (const p of lru){ if (short<=0) break; if (can(p)){ take(p); short--; } }
       if (ds===dateStr) console.warn("[daily] not enough prompts for a 30-day gap; reused the least-recently-used ones");
     }
