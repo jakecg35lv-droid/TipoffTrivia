@@ -6,6 +6,20 @@
 <title>Tipoff Trivia</title>
 <meta name="description" content="Tipoff Trivia: the daily college basketball trivia game that rewards the deep cuts. 7 prompts, 25-second shot clock, one Half Court answer hidden in every question.">
 <meta name="theme-color" content="#060f1c">
+<link rel="canonical" href="https://trivia.tipofffantasy.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tipoff Trivia">
+<meta property="og:url" content="https://trivia.tipofffantasy.com/">
+<meta property="og:title" content="Tipoff Trivia: Daily College Basketball Trivia">
+<meta property="og:description" content="7 prompts. 25-second shot clock. One hidden Half Court answer. New Daily every midnight.">
+<meta property="og:image" content="https://trivia.tipofffantasy.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tipoff Trivia: the daily college basketball trivia game">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Tipoff Trivia: Daily College Basketball Trivia">
+<meta name="twitter:description" content="7 prompts. 25-second shot clock. One hidden Half Court answer. New Daily every midnight.">
+<meta name="twitter:image" content="https://trivia.tipofffantasy.com/og-image.png">
 <link rel="icon" type="image/png" sizes="32x32" href="https://app.tipofffantasy.com/favicon-32.png">
 <link rel="apple-touch-icon" href="https://app.tipofffantasy.com/apple-touch-icon.png">
 <link rel="preload" href="fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -449,6 +463,8 @@ main{max-width:var(--w-max);margin:0 auto;padding:var(--s7) var(--s4) var(--s8)}
 .final-msg{max-width:38ch;margin:var(--s3) auto 0;color:var(--c-text-2);font-size:var(--fs-md)}
 .final-streak{margin:var(--s2) auto 0;font-weight:700;color:#f6c54e;font-size:var(--fs-sm)}
 .final-streak:empty{display:none}
+.final-pct{margin:6px auto 0;font-weight:700;color:var(--c-brand-tag);font-size:var(--fs-sm)}
+.final-pct:empty{display:none}
 .stats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2);margin-top:var(--s6)}
 .stat{padding:var(--s4) var(--s2);border-radius:12px;background:var(--c-bg);border:1px solid var(--c-line)}
 .stat .num{font-size:36px}
@@ -1067,6 +1083,7 @@ footer.site{max-width:var(--w-max);margin:0 auto;padding:var(--s5) var(--s4) var
         <div class="final-rank" id="rrank"></div>
         <p class="final-msg" id="rmsg"></p>
         <p class="final-streak" id="rstreak"></p>
+        <p class="final-pct" id="rpct"></p>
         <div class="stats">
           <div class="stat"><div class="num" id="stAcc">0%</div><div class="l">Accuracy</div><div class="bar"><i id="stAccBar"></i></div></div>
           <div class="stat"><div class="num" style="color:var(--c-good)" id="stMade">0</div><div class="l">Correct</div></div>
@@ -2359,6 +2376,28 @@ const statsOf = res => {
   return { made, miss:res.length-made, half:res.filter(r=>r.tier===4).length,
     acc: res.length ? Math.round(made/res.length*100) : 0, score: res.reduce((s,r)=>s+ptsOf(r),0) };
 };
+/* "You beat X% of players today": the dailyStats function keeps each Daily's score distribution.
+   A finished Daily is posted once per device (G.statSent); revisits just read the numbers. */
+const STATS_URL = "https://us-central1-mmapp-6b7ab.cloudfunctions.net/dailyStats";
+const pctLine  = r => !r || r.n<3 ? "" : r.above===0 ? `🏆 Best score today so far · ${r.n.toLocaleString()} players` : r.pct>=1 ? `You beat ${r.pct}% of ${r.n.toLocaleString()} players today` : "";
+const pctShare = r => !r || r.n<3 ? null : r.above===0 ? "🏆 Top score today (so far)" : r.pct>=1 ? `Beat ${r.pct}% of players` : null;
+async function loadPercentile(){
+  const el=$("rpct"); el.textContent="";
+  if (!G || G.mode!=="daily" || !G.finished) return;
+  const g=G, sport=g.sport||"cbb", score=statsOf(g.res).score;
+  try{
+    let r;
+    if (!g.statSent){
+      r = await fetch(STATS_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport, date:g.date, tiers:g.res.map(x=>x.tier)})}).then(x=>x.json());
+      if (r && r.n){ g.statSent=true; store.set(SPORTS[sport].key+g.date, g); }
+    } else {
+      r = await fetch(`${STATS_URL}?sport=${sport}&date=${g.date}&score=${score}`).then(x=>x.json());
+    }
+    if (!r || r.error || !r.n || G!==g) return;
+    g.pct = r; el.textContent = pctLine(r);
+    if (el.textContent) track("percentile_shown", { sport, day: dayNum(), score, pct:r.pct, players:r.n });
+  }catch(e){ /* stat is optional; never block results */ }
+}
 function showResults(fresh){
   show("results");
   const st=statsOf(G.res), s=st.score;
@@ -2369,6 +2408,7 @@ function showResults(fresh){
   $("rmsg").textContent = msg;
   const streak = G.mode==="daily" ? streakFor(G.sport||activeSport) : 0;
   $("rstreak").textContent = streak>=2 ? `🔥 ${streak}-day streak` : "";
+  loadPercentile();
   if (fresh) track("game_complete", { mode:G.mode, sport:G.sport||activeSport, diff: G.mode==="daily"?null:G.diff, day: G.mode==="daily"?dayNum():null,
       score:s, made:st.made, missed:st.miss, half_court:st.half, accuracy:st.acc, streak, signed_in: !!(Pay&&Pay.user) });
   $("stAcc").textContent = st.acc+"%"; $("stMade").textContent = st.made; $("stMiss").textContent = st.miss; $("stHalf").textContent = st.half;
@@ -2390,7 +2430,7 @@ $("share").onclick = async ()=>{
   const head = `Tipoff Trivia ${daily ? SP().title+" #"+dayNum() : "Unlimited ("+G.diff+")"} 🏀`;
   const grid = G.res.map(r=>r.tier>=0?TIERS[r.tier].emoji:"❌").join("");
   const url = "https://trivia.tipofffantasy.com/?ref=share";
-  const txt = [head, `${total()}/700 · ${rankFor(st.score)[0]}`, grid, streak>=2?`🔥 ${streak}-day streak`:null, url].filter(Boolean).join("\n");
+  const txt = [head, `${total()}/700 · ${rankFor(st.score)[0]}`, grid, daily?pctShare(G.pct):null, streak>=2?`🔥 ${streak}-day streak`:null, url].filter(Boolean).join("\n");
   const b=$("share"); let method="clipboard";
   const mobile = window.matchMedia && matchMedia("(pointer:coarse)").matches;
   try {
@@ -2400,7 +2440,7 @@ $("share").onclick = async ()=>{
     if (e && e.name==="AbortError"){ track("share_result", {method:"native_cancelled", mode:G.mode, sport:G.sport||activeSport, score:total()}); return; }
     method="prompt"; window.prompt("Copy your result:", txt);
   }
-  track("share_result", { method, mode:G.mode, sport:G.sport||activeSport, day: daily?dayNum():null, score:total(), streak });
+  track("share_result", { method, mode:G.mode, sport:G.sport||activeSport, day: daily?dayNum():null, score:total(), streak, pct: G.pct?G.pct.pct:null });
   setTimeout(()=>b.innerHTML=`<svg class="i"><use href="#i-share"/></svg>${mobile&&navigator.share?"Share result":"Copy result"}`,1600);
 };
 if (navigator.share && window.matchMedia && matchMedia("(pointer:coarse)").matches) $("share").innerHTML=`<svg class="i"><use href="#i-share"/></svg>Share result`;
