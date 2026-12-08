@@ -447,6 +447,8 @@ main{max-width:var(--w-max);margin:0 auto;padding:var(--s7) var(--s4) var(--s8)}
 .final-score small{font-size:.3em;font-weight:800;letter-spacing:0;-webkit-text-fill-color:var(--c-text-3);color:var(--c-text-3)}
 .final-rank{display:inline-flex;align-items:center;gap:var(--s2);margin-top:var(--s3);padding:8px 14px;border-radius:var(--r-pill);background:var(--c-brand-soft);border:1px solid var(--c-brand-line);color:var(--c-brand-tag);font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .final-msg{max-width:38ch;margin:var(--s3) auto 0;color:var(--c-text-2);font-size:var(--fs-md)}
+.final-streak{margin:var(--s2) auto 0;font-weight:700;color:#f6c54e;font-size:var(--fs-sm)}
+.final-streak:empty{display:none}
 .stats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2);margin-top:var(--s6)}
 .stat{padding:var(--s4) var(--s2);border-radius:12px;background:var(--c-bg);border:1px solid var(--c-line)}
 .stat .num{font-size:36px}
@@ -1064,6 +1066,7 @@ footer.site{max-width:var(--w-max);margin:0 auto;padding:var(--s5) var(--s4) var
         <div class="num final-score" id="rscore">0<small> / 700</small></div>
         <div class="final-rank" id="rrank"></div>
         <p class="final-msg" id="rmsg"></p>
+        <p class="final-streak" id="rstreak"></p>
         <div class="stats">
           <div class="stat"><div class="num" id="stAcc">0%</div><div class="l">Accuracy</div><div class="bar"><i id="stAccBar"></i></div></div>
           <div class="stat"><div class="num" style="color:var(--c-good)" id="stMade">0</div><div class="l">Correct</div></div>
@@ -1200,6 +1203,12 @@ const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 };
+/* Analytics: thin PostHog wrapper. Never throws, never blocks the game. */
+function track(ev, props){ try{ window.posthog && posthog.capture(ev, props||{}); }catch(e){} }
+(function shareLanding(){            // someone arrived from a shared result
+  try{ const ref=new URLSearchParams(location.search).get("ref");
+    if (ref){ track("share_landing", {ref}); window.posthog && posthog.register_once && posthog.register_once({first_ref: ref}); } }catch(e){}
+})();
 const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* =====================================================================
@@ -1301,6 +1310,14 @@ const P = id => PROMPTS.find(p=>p.id===id);
    taken and a warning is logged, rather than pretending it's fresh.
    The schedule is rebuilt deterministically from EPOCH so every player matches. */
 const fmtDay = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+/* Daily streak for a sport: consecutive finished Dailies ending today (or yesterday, if today isn't played yet). */
+function streakFor(s){
+  const key=SPORTS[s].key, d=new Date(todayStr()+"T00:00:00"); let n=0;
+  const done = ds => { const g=store.get(key+ds); return !!(g && g.finished); };
+  if (!done(fmtDay(d))) d.setDate(d.getDate()-1);
+  while (n<1000 && done(fmtDay(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
 const DAILY_GAP = 30;
 // Daily mix. Changed Nov 19, 2026 to make the Daily easier (no hard prompts).
 // Days before the switch keep the old mix so already-played days don't change.
@@ -1503,6 +1520,7 @@ async function start(mode){
   const list = mode==="daily" ? dailySet() : unlimitedSet(diff);
   G = { mode, sport: activeSport, diff, date: todayStr(), ids: list.map(p=>p.id), i:0, res:[], ts: Date.now() };
   saveDailyLocal();
+  track("game_start", { mode, sport: activeSport, diff: mode==="daily"?null:diff, day: mode==="daily"?dayNum():null, signed_in: !!(Pay&&Pay.user) });
   $("score").textContent="0"; $("bsScore").textContent="0";
   show("game"); renderBoxscore(); prepPrompt();
   tipoff(()=>loadPrompt());
@@ -1694,6 +1712,9 @@ function finishPrompt(ans, missText){
   const tier = ans ? ans.tier : -1;
   G.res.push({ id:G.ids[G.i], ans: ans?ans.name:null, tier });
   saveDailyLocal();
+  { const pr=P(G.ids[G.i]); track("question_answered", { mode:G.mode, sport:G.sport||activeSport, day: G.mode==="daily"?dayNum():null,
+      prompt_id: pr.id, difficulty: pr.d, category: pr.c||null, q_index: G.i+1, made: tier>=0, tier, tier_name: tier>=0?TIERS[tier].name:"Miss",
+      points: tier>=0?TIERS[tier].pts:0, answer: ans?ans.name:null, miss_reason: ans?null:(missText||null) }); }
   const landAt = ans ? shoot(tier) : miss();
   $("toastName").textContent = ans ? TIERS[tier].name : missText;
   $("toastName").style.color = ans ? TIERS[tier].color : "var(--c-bad)";
@@ -2346,6 +2367,10 @@ function showResults(fresh){
   countUp($("rscore"), s);
   $("rrank").innerHTML = `<svg class="i" style="width:16px;height:16px"><use href="#i-trophy"/></svg>${rank}`;
   $("rmsg").textContent = msg;
+  const streak = G.mode==="daily" ? streakFor(G.sport||activeSport) : 0;
+  $("rstreak").textContent = streak>=2 ? `🔥 ${streak}-day streak` : "";
+  if (fresh) track("game_complete", { mode:G.mode, sport:G.sport||activeSport, diff: G.mode==="daily"?null:G.diff, day: G.mode==="daily"?dayNum():null,
+      score:s, made:st.made, missed:st.miss, half_court:st.half, accuracy:st.acc, streak, signed_in: !!(Pay&&Pay.user) });
   $("stAcc").textContent = st.acc+"%"; $("stMade").textContent = st.made; $("stMiss").textContent = st.miss; $("stHalf").textContent = st.half;
   $("stAccBar").style.width="0"; requestAnimationFrame(()=>requestAnimationFrame(()=>$("stAccBar").style.width=st.acc+"%"));
   renderShotChart(true);
@@ -2361,12 +2386,24 @@ function showResults(fresh){
   updateCountdown();
 }
 $("share").onclick = async ()=>{
-  const txt = `Tipoff Trivia ${G.mode==="daily"?SP().title+" #"+dayNum():"Unlimited ("+G.diff+")"} 🏀\n${total()}/700\n${G.res.map(r=>r.tier>=0?TIERS[r.tier].emoji:"❌").join("")}\ntrivia.tipofffantasy.com`;
-  const b=$("share");
-  try { await navigator.clipboard.writeText(txt); b.innerHTML=`<svg class="i"><use href="#i-check"/></svg>Copied`; }
-  catch(e){ window.prompt("Copy your result:", txt); }
-  setTimeout(()=>b.innerHTML=`<svg class="i"><use href="#i-share"/></svg>Copy result`,1600);
+  const daily = G.mode==="daily", st=statsOf(G.res), streak = daily ? streakFor(G.sport||activeSport) : 0;
+  const head = `Tipoff Trivia ${daily ? SP().title+" #"+dayNum() : "Unlimited ("+G.diff+")"} 🏀`;
+  const grid = G.res.map(r=>r.tier>=0?TIERS[r.tier].emoji:"❌").join("");
+  const url = "https://trivia.tipofffantasy.com/?ref=share";
+  const txt = [head, `${total()}/700 · ${rankFor(st.score)[0]}`, grid, streak>=2?`🔥 ${streak}-day streak`:null, url].filter(Boolean).join("\n");
+  const b=$("share"); let method="clipboard";
+  const mobile = window.matchMedia && matchMedia("(pointer:coarse)").matches;
+  try {
+    if (navigator.share && mobile){ method="native"; await navigator.share({ text: txt }); }
+    else { await navigator.clipboard.writeText(txt); b.innerHTML=`<svg class="i"><use href="#i-check"/></svg>Copied`; }
+  } catch(e){
+    if (e && e.name==="AbortError"){ track("share_result", {method:"native_cancelled", mode:G.mode, sport:G.sport||activeSport, score:total()}); return; }
+    method="prompt"; window.prompt("Copy your result:", txt);
+  }
+  track("share_result", { method, mode:G.mode, sport:G.sport||activeSport, day: daily?dayNum():null, score:total(), streak });
+  setTimeout(()=>b.innerHTML=`<svg class="i"><use href="#i-share"/></svg>${mobile&&navigator.share?"Share result":"Copy result"}`,1600);
 };
+if (navigator.share && window.matchMedia && matchMedia("(pointer:coarse)").matches) $("share").innerHTML=`<svg class="i"><use href="#i-share"/></svg>Share result`;
 $("again").onclick = ()=>start("unlimited");
 $("toMenu").onclick = goHome;
 $("playDaily").onclick = ()=>start("daily");

@@ -1,6 +1,6 @@
 # Tipoff Trivia — question audit
 
-Audited 362 prompts against QUESTION_RULES.md.
+Audited 369 prompts against QUESTION_RULES.md.
 
 **Approved: 96** (easy 41 · medium 48 · hard 7) · **Flagged: 261**
 
@@ -377,3 +377,7 @@ Target for a clean 30-day Daily: 90 easy · 90 medium · 30 hard approved.
 - From 2026-12-02 the College Daily uses approved (ok:true) prompts only; when the 30-day gap can't be met it repeats the least-recently-used approved prompt. Flagged prompts stay in Unlimited/packs.
 - Batch 8 (stat): scorelead (easy), reblead, astlead, blklead, pts3000 (medium). Sources: Wikipedia NCAA D-I season-leader and 3,000-point lists, complete through 2025–26.
 - Sim (Dec 2 + 30 days): 7/day every day, 0 unapproved, 0 hard, coach max 1/day, stat 10% of slots. Nov 30 and Dec 1 sets unchanged.
+
+## Dec 7, 2026 — Batch 9 (stat, starts Dec 8)
+- stllead (season steals leaders since 1985–86), careerpts, career3pm (easy); careerreb, careerast, careerblk, careerstl (medium). Career lists are the all-time D-I top 25 through 2025–26 (Wikipedia, checked Dec 2026); they need a refresh each April.
+- Sim (Dec 2 + 30 days): stat + career prompts ≈ 18% of slots; repeat gap median 9 days (needs ~210 approved for 30).
