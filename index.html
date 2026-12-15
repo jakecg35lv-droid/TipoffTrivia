@@ -394,6 +394,7 @@ main{max-width:var(--w-max);margin:0 auto;padding:var(--s7) var(--s4) var(--s8)}
 .tierhd .dot{width:7px;height:7px;border-radius:50%}
 .tierhd .p{margin-left:auto;color:var(--c-text-3)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip.more{background:transparent;border-style:dashed;color:var(--c-text-3)}
 .chip{padding:6px 10px;border-radius:var(--r-sm);background:var(--c-surface-2);border:1px solid var(--c-line);color:#dbe1ee;font-size:13px;font-weight:500}
 .chip.mine{background:var(--c-text);border-color:var(--c-text);color:var(--c-bg);font-weight:700}
 .next{margin-top:var(--s4)}
@@ -1182,6 +1183,7 @@ footer.site{max-width:var(--w-max);margin:0 auto;padding:var(--s5) var(--s4) var
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="data.js"></script>
+<script src="data-stats.js"></script>
 <script src="hs-data.js"></script>
 <script>
 (() => {
@@ -1368,7 +1370,7 @@ function dailySetFor(dateStr){
     // Variety: max 2 prompts per category, and at most 1 coach prompt per day (the Daily leans on players).
     const strict = ds >= "2026-11-22";   // player-first rules start Nov 22; earlier days keep their original picks
     const bucket = p => strict && (/coach/.test(p.c||"") || /coach/i.test(p.q)) ? "coach" : p.c;
-    const capOf = b => b==="coach" ? 1 : 2;
+    const capOf = b => (b==="coach" || /^sit-/.test(b)) ? 1 : 2;   // situational stat families (added Dec 14): 1 per family per day
     const can = p => !taken.has(grp(p)) && !halves.has(halfKey(p)) && (!bucket(p) || (cats[bucket(p)]||0) < capOf(bucket(p)));
     const take = p => { taken.add(grp(p)); halves.add(halfKey(p)); const b=bucket(p); if (b) cats[b]=(cats[b]||0)+1; set.push(p); };
     set=[];
@@ -1754,9 +1756,13 @@ function renderReveal(ans){
   const hc = G.idx.answers.find(a=>a.tier===4);
   let html = hc ? `<div class="halfcourt ${ans&&ans.name===hc.name?"mine":""}"><svg class="i k5" style="width:22px;height:22px"><use href="#i-fire"/></svg><div><div class="l">Half Court answer</div><div class="n">${esc(hc.name)}</div></div><span class="p num">100</span></div>` : "";
   for (let t=3;t>=0;t--){
-    const list=G.idx.answers.filter(a=>a.tier===t); if(!list.length) continue;
-    html += `<div class="tierblk"><div class="tierhd k${t+1}"><span class="dot b${t+1}"></span>${TIERS[t].name}<span class="p">${TIERS[t].pts} pts</span></div><div class="chips">${
-      list.map(a=>`<span class="chip ${ans&&ans.name===a.name?"mine":""}">${esc(a.name)}</span>`).join("")}</div></div>`;
+    const all=G.idx.answers.filter(a=>a.tier===t); if(!all.length) continue;
+    // Big stat prompts can have 500+ answers: show the first CHIP_CAP per tier (plus yours) and a count of the rest.
+    const CHIP_CAP=24, mine=ans&&all.find(a=>a.name===ans.name);
+    let list=all.slice(0,CHIP_CAP); if (mine && !list.includes(mine)) list=[mine,...list.slice(0,CHIP_CAP-1)];
+    const more=all.length-list.length;
+    html += `<div class="tierblk"><div class="tierhd k${t+1}"><span class="dot b${t+1}"></span>${TIERS[t].name}<span class="p">${TIERS[t].pts} pts${all.length>CHIP_CAP?` · ${all.length} answers`:""}</span></div><div class="chips">${
+      list.map(a=>`<span class="chip ${ans&&ans.name===a.name?"mine":""}">${esc(a.name)}</span>`).join("")}${more>0?`<span class="chip more">+${more} more</span>`:""}</div></div>`;
   }
   $("answers").innerHTML = html; $("answers").scrollTop=0;
   $("next").innerHTML = G.i===PER_GAME-1 ? `See final score <svg class="i arrow" aria-hidden="true"><use href="#i-arrow"/></svg>` : `Next question <svg class="i arrow" aria-hidden="true"><use href="#i-arrow"/></svg>`;
