@@ -1185,6 +1185,7 @@ footer.site{max-width:var(--w-max);margin:0 auto;padding:var(--s5) var(--s4) var
 <script src="data.js"></script>
 <script src="data-stats.js"></script>
 <script src="hs-data.js"></script>
+<script src="hs-data2.js"></script>
 <script>
 (() => {
 "use strict";
@@ -1369,8 +1370,10 @@ function dailySetFor(dateStr){
     const cats={};
     // Variety: max 2 prompts per category, and at most 1 coach prompt per day (the Daily leans on players).
     const strict = ds >= "2026-11-22";   // player-first rules start Nov 22; earlier days keep their original picks
-    const bucket = p => strict && (/coach/.test(p.c||"") || /coach/i.test(p.q)) ? "coach" : p.c;
-    const capOf = b => (b==="coach" || /^sit-/.test(b)) ? 1 : 2;   // situational stat families (added Dec 14): 1 per family per day
+    const bucket = p => strict && (/coach/.test(p.c||"") || /coach/i.test(p.q)) ? "coach"
+      : (activeSport==="hs" && ds >= "2026-12-17" && /^mcd/.test(p.id)) ? "hs-mcd"   // HS Daily: max 2 McDonald's All American prompts a day
+      : p.c;
+    const capOf = b => (b==="coach" || /^sit-/.test(b) || b==="hs-frosh-conf") ? 1 : 2;   // situational stat families (added Dec 14): 1 per family per day
     const can = p => !taken.has(grp(p)) && !halves.has(halfKey(p)) && (!bucket(p) || (cats[bucket(p)]||0) < capOf(bucket(p)));
     const take = p => { taken.add(grp(p)); halves.add(halfKey(p)); const b=bucket(p); if (b) cats[b]=(cats[b]||0)+1; set.push(p); };
     set=[];
